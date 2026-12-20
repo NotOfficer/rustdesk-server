@@ -14,12 +14,12 @@ set -uo pipefail
 LAB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$LAB/.." && pwd)"
 
-CLIENT_VERSION=1.5.0
+CLIENT_VERSION=1.5.5
 VARIANT=sciter
 SKIP=""
 CASES=()
 RUST_IMAGE="rust:1.93-bookworm"
-BASELINE_COMMIT=873230e
+BASELINE_COMMIT=691a45e
 BASELINE_SUBMODULE=69cea8dafee147848ae88702029f4bf7df7224c3
 MODERN_TAG="rustdesk-server-modern:dev"
 BUILD_CPUS=8
@@ -219,7 +219,7 @@ if skipped 2; then
   item 2 "level 2" SKIP ""
 else
   # tests/compat.rs runs old-style message sequences against the original hbbs too; it
-  # needs HBBS_BASELINE_BIN (debug build of 873230e + hbb_common 69cea8d, own target dir)
+  # needs HBBS_BASELINE_BIN (debug build of 691a45e + hbb_common 69cea8d, own target dir)
   log "level 2: building the baseline hbbs for tests/compat.rs"
   BASE_BIN=/target-baseline/debug/hbbs
   if tar -C "$OUT/src-baseline" -c . \

@@ -11,10 +11,10 @@ PROJECT=rdlab
 # --------------------------------------------------------------------------
 # Defaults
 # --------------------------------------------------------------------------
-CLIENT_VERSION=1.5.0                 # "latest" side
+CLIENT_VERSION=1.5.5                 # "latest" side
 OLD_VERSION=1.4.9                    # what "old" means in the case table
 VARIANT=sciter                       # sciter | flutter (see NOTES.md)
-BASELINE_COMMIT=873230e
+BASELINE_COMMIT=691a45e
 BASELINE_SUBMODULE=69cea8dafee147848ae88702029f4bf7df7224c3
 BASELINE_IMAGE="rustdesk-server-baseline:${BASELINE_COMMIT}"
 MODERN_IMAGE="rustdesk-server-modern:dev"
@@ -89,6 +89,7 @@ CASES=(
   "lan-all-on;lan;modern;latest;;${ALL_Y};${DIRECT};-;-"
   # --- nat: each client behind its own router (strict Linux conntrack by default)
   "nat-baseline;nat;baseline;latest;;-;Relay;TCP;-"
+  "nat-relay;nat;modern;latest;;${ALL_N};Relay;TCP;-"
   "nat-udp-only;nat;modern;latest;;${UDP_ONLY};UDP;UDP;-"
   "nat-ipv6-only;nat;modern;latest;;${IPV6_ONLY};IPv6;IPv6;-"
   "nat-webrtc-only;nat;modern;latest;;${WEBRTC_ONLY};WebRTC;WebRTC;-"

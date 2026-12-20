@@ -11,7 +11,7 @@ log which connection type was actually used.
   client `.deb`s that are not in `lab/.cache/<ver>/` yet. The lab networks themselves
   are `internal: true` (no internet), and no ports are published on the host.
 - Images (built on demand by `run-lab.sh`):
-  - `rustdesk-server-baseline:873230e`: upstream master `873230e` + hbb_common `69cea8d`,
+  - `rustdesk-server-baseline:691a45e`: upstream master `691a45e` + hbb_common `69cea8d`,
     exported with `git archive` to `lab/out/src-baseline/` and built with
     `lab/docker/Dockerfile.server-baseline` (a copy of
     `docker-classic/Dockerfile.multistage` with lab-only cache ids; see NOTES).
@@ -28,7 +28,7 @@ Prerequisites: an Ubuntu (or any Linux) host with Docker and sudo for `docker`; 
 host Rust needed. Internet is needed for crates.io/rustup/apt during the builds.
 
 ```sh
-lab/run-all-tests.sh                    # everything, client 1.5.0
+lab/run-all-tests.sh                    # everything, client 1.5.5
 lab/run-all-tests.sh -v 1.5.1           # another "latest" client (old cases stay on 1.4.9)
 lab/run-all-tests.sh --skip 1,2         # only level 3
 lab/run-all-tests.sh --skip 3           # only cargo levels
@@ -38,7 +38,7 @@ lab/run-all-tests.sh --cases flat,lan-webrtc   # level 3 subset (case or topolog
 - Level 1: in a `rust:1.93-bookworm` container, on a `git archive` export of the
   committed HEAD + its hbb_common commit (uncommitted changes are not tested; the commit
   is printed and stored in `run.txt`). It runs `cargo build --release` and
-  `cargo clippy --all-targets`. Clippy is also run on the baseline export (873230e +
+  `cargo clippy --all-targets`. Clippy is also run on the baseline export (691a45e +
   69cea8d), and any diagnostic that is new in HEAD (compared without line numbers) fails.
 - Level 2: `cargo test --no-fail-fast`, reported per test binary. A debug `hbbs` of the
   baseline is built first and passed as `HBBS_BASELINE_BIN`. `tests/compat.rs` (the
@@ -88,7 +88,7 @@ All expectations live in the `CASES` table at the top of `run-lab.sh` (`;`-separ
 name ; topology ; server ; clients ; hbbs env ; controller options ; expected winner ;
 expected offer ; hbbs log check). `lab/run-lab.sh --list` prints it. `--expect CASE=REGEX`
 overrides an expected winner for one run. Clients are `<controller>/<controlled>`, each
-`latest` (= `-v`, default 1.5.0) or `old` (1.4.9). "direct" below means
+`latest` (= `-v`, default 1.5.5) or `old` (1.4.9). "direct" below means
 TCP|UDP|IPv6|WebRTC.
 
 | case | topo | server | clients | controller options | expected |
@@ -109,6 +109,7 @@ TCP|UDP|IPv6|WebRTC.
 | `lan-webrtc` | lan | modern | latest | tcp-punch N, webrtc Y | WebRTC, hbbs log `WebRTC offer` |
 | `lan-all-on` | lan | modern | latest | all Y | direct |
 | `nat-baseline` | nat | baseline | latest | defaults | Relay (strict conntrack, see Topologies) |
+| `nat-relay` | nat | modern | latest | udp/ipv6/webrtc = N | Relay after TCP fails, exercising the client relay checks |
 | `nat-udp-only` / `nat-ipv6-only` / `nat-webrtc-only` | nat | modern | latest | as the flat ones | UDP / IPv6 / WebRTC |
 | `nat-all-on` | nat | modern | latest | all Y | UDP, IPv6 or WebRTC |
 
