@@ -9,19 +9,24 @@ offiziellen Client 1.5.5 auf `4aa4ed2`. Das Verbindungsprotokoll hat seit
 prüft beim Wechsel auf ein Relay die Sitzungskennung und die Relay-Adresse.
 Der neue Laborfall `nat-relay` prüft diesen Wechsel mit zwei Routern.
 
-- Linux mit 64 und 32 Bit hat jeweils 132 Tests bestanden. Alle drei
+- Linux mit 64 und 32 Bit hat jeweils 136 Tests bestanden. Alle drei
   gesonderten Kompatibilitätstests gegen `691a45e` waren erfolgreich.
 - Clippy meldet im Servercode keine neuen Warnungen. Im aktualisierten
   Submodul sind vier Meldungen neu, insgesamt sind es dort 49 statt 68.
 - Das statische Linux-Image ließ sich mit der Dockerfile aus dem Fork bauen.
-  Alle 29 Laborfälle bestanden, davon 22 mit dem aktualisierten Server und
+  Im ersten Durchlauf bestanden alle 29 Laborfälle, davon 22 mit dem aktualisierten Server und
   sieben zum Vergleich mit dem unveränderten Upstream-Server. Getestet wurden
   die offiziellen Linux-Clients 1.5.5, 1.4.9 und 1.4.0 (Sciter).
   UDP, IPv6 und WebRTC funktionierten einzeln auch hinter zwei NAT-Routern.
   Mit allen Optionen gewann dort UDP, im selben LAN TCP. Die älteren Clients
   konnten sich in beiden Richtungen mit 1.5.5 verbinden.
+- Nach dem Review wurden neun betroffene Laborfälle erfolgreich wiederholt.
+  Der Server widerruft beim Umschalten auf Relay offene Direktanfragen
+  und verlangt für WebRTC-Signale über TCP den Schlüsselaustausch.
+  Die UDP-Antwort bleibt möglich. Das Labor-Image entstand vor einer
+  gleichwertigen Vereinfachung der Bedingung für die volle UDP-Limit-Tabelle.
 - Der [Windows-Build mit Rust 1.93.1](https://github.com/NotOfficer/rustdesk-server/actions/runs/50617828822)
-  war erfolgreich. Mit Rust 1.100.1 scheiterten sowohl [die PR](https://github.com/NotOfficer/rustdesk-server/actions/runs/50617134591)
+  war vor diesen Review-Änderungen erfolgreich. Mit Rust 1.100.1 scheiterten sowohl [die PR](https://github.com/NotOfficer/rustdesk-server/actions/runs/50617134591)
   als auch [der unveränderte Upstream-Stand](https://github.com/NotOfficer/rustdesk-server/actions/runs/50617764220)
   beim Laden der `sqlx-macros`-DLL mit Windows-Fehler 1114.
 - `lab/run-all-tests.sh` verwendet jetzt standardmäßig Client 1.5.5 und
