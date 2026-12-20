@@ -123,7 +123,6 @@ impl<'a> Observer<'a> {
                 r.id,
                 r.secure
             ),
-            Some(TestNatResponse(r)) => format!("TestNatResponse port_ok={} cu={}", r.port > 0, r.cu.is_some()),
             Some(RegisterPkResponse(r)) => format!("RegisterPkResponse {:?}", r.result.enum_value()),
             Some(RegisterPeerResponse(r)) => format!("RegisterPeerResponse request_pk={}", r.request_pk),
             Some(other) => format!("{:?}", other),
@@ -287,7 +286,16 @@ async fn old_style_transcript(
         })
     }))
     .await;
-    o.note("tcp nat test", tcp.recv(3000).await.and_then(|m| m.union));
+    let Some(rendezvous_message::Union::TestNatResponse(res)) =
+        tcp.recv(3000).await.and_then(|m| m.union)
+    else {
+        panic!("expected a TCP TestNatResponse");
+    };
+    assert_eq!(res.port, i32::from(tcp.local_addr().port()));
+    o.lines.push(format!(
+        "tcp nat test: TestNatResponse port=source cu={}",
+        res.cu.is_some()
+    ));
 
     // a client that stays silent gets a KeyExchange first, which every client
     // skips (get_next_nonkeyexchange_msg) before it sends its request
@@ -351,21 +359,27 @@ async fn old_style_requests_match_the_original() {
     }
 }
 
-// 1.4.9 sends udp_port and socket_addr_v6 with UDP/IPv6 on; with every switch
-// off they are dropped like the original does.
+fn udp_and_v6(r: &mut PunchHoleRequest) {
+    r.udp_port = 40000;
+    r.socket_addr_v6 = mangle("[2001:db8::a]:40001".parse().unwrap());
+}
+
 #[tokio::test]
 #[ignore = "needs HBBS_BASELINE_BIN, see the top of this file"]
 async fn new_fields_with_switches_off_match_the_original() {
-    let baseline = baseline_bin();
     fn new_fields(r: &mut PunchHoleRequest) {
-        r.udp_port = 40000;
-        r.socket_addr_v6 = mangle("[2001:db8::a]:40001".parse().unwrap());
-        r.webrtc_sdp_offer = "webrtc://e30=".to_owned();
+        udp_and_v6(r);
+        r.webrtc_sdp_offer = offer();
+    }
+    let baseline = baseline_bin();
+    compare(&baseline, &ALL_OFF, "1.4.9", udp_and_v6).await;
+    // Without force_relay, all three fields would be forwarded by default.
+    compare(&baseline, &ALL_OFF, "1.5.0", new_fields).await;
+    compare(&baseline, &ALL_OFF, "1.5.0", |r| {
+        new_fields(r);
         r.force_relay = true;
-    }
-    for version in ["1.4.9", "1.5.0"] {
-        compare(&baseline, &ALL_OFF, version, new_fields).await;
-    }
+    })
+    .await;
 }
 
 // 1.4.x controllers send udp_port and socket_addr_v6 when UDP/IPv6 is on; with
@@ -374,10 +388,6 @@ async fn new_fields_with_switches_off_match_the_original() {
 #[ignore = "needs HBBS_BASELINE_BIN, see the top of this file"]
 async fn new_fields_from_1_4_controllers_match_the_original() {
     let baseline = baseline_bin();
-    fn udp_and_v6(r: &mut PunchHoleRequest) {
-        r.udp_port = 40000;
-        r.socket_addr_v6 = mangle("[2001:db8::a]:40001".parse().unwrap());
-    }
     for version in ["1.4.0", "1.4.1", "1.4.9"] {
         compare(&baseline, &[], version, udp_and_v6).await;
     }

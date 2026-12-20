@@ -115,15 +115,16 @@ impl Hbbs {
                 .stdin(Stdio::null())
                 .stdout(log.try_clone().unwrap())
                 .stderr(log);
-            for k in [
-                "SECURE_TCP",
-                "IPV6_PUNCH",
-                "WEBRTC",
-                "UDP_PUNCH",
-                "ALWAYS_USE_RELAY",
-                "MAX_MESSAGE_KB",
-            ] {
-                cmd.env_remove(k);
+            // Match get_arg_opt, including mixed-case and dashed aliases.
+            for (key, _) in std::env::vars_os() {
+                let Some(name) = key.to_str() else { continue };
+                match name.to_uppercase().replace('-', "_").as_str() {
+                    "SECURE_TCP" | "IPV6_PUNCH" | "WEBRTC" | "UDP_PUNCH" | "UDP_TEST_NAT_LIMIT"
+                    | "ALWAYS_USE_RELAY" | "MAX_MESSAGE_KB" => {
+                        cmd.env_remove(key);
+                    }
+                    _ => {}
+                }
             }
             for (k, v) in envs {
                 cmd.env(k, v);
@@ -505,6 +506,22 @@ impl Tcp {
             }
         }
     }
+}
+
+pub const FP: &str = "sha-256 97:52:D6:1F:1E:87:6C:DA:B8:21:95:64:A5:85:89:FA:02:71:C7:4D:B3:FD:25:92:40:FB:6B:65:24:3C:79:88";
+
+pub fn endpoint(kind: &str, fp: &str, pad: usize) -> String {
+    let sdp = format!(
+        "v=0\r\no=- 1 2 IN IP4 0.0.0.0\r\ns=-\r\nt=0 0\r\na=fingerprint:{}\r\na=group:BUNDLE 0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=ice-ufrag:abcd\r\na=ice-pwd:{}\r\na=setup:actpass\r\na=mid:0\r\na=sctp-port:5000\r\n",
+        fp,
+        "p".repeat(24 + pad)
+    );
+    let json = serde_json::json!({"type": kind, "sdp": sdp, "ice_policy": "all"});
+    format!("webrtc://{}", base64::encode(json.to_string()))
+}
+
+pub fn offer() -> String {
+    endpoint("offer", FP, 0)
 }
 
 pub fn punch_hole_request(id: &str, key: &str) -> PunchHoleRequest {
