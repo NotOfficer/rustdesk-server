@@ -441,7 +441,7 @@ async fn websocket_offer_is_dropped() {
         .unwrap();
     let mut req = punch_hole_request("peer01", &hbbs.key);
     req.webrtc_sdp_offer = offer();
-    ws.send(tungstenite::Message::Binary(
+    ws.send(tungstenite::Message::binary(
         msg(|m| m.set_punch_hole_request(req))
             .write_to_bytes()
             .unwrap(),
@@ -580,7 +580,7 @@ async fn websocket_ice_candidate_closes_as_before() {
         .unwrap();
     let mut c = ice(FP, CANDIDATE);
     c.id = "peer01".to_owned();
-    ws.send(tungstenite::Message::Binary(
+    ws.send(tungstenite::Message::binary(
         msg(|m| m.set_ice_candidate(c)).write_to_bytes().unwrap(),
     ))
     .await

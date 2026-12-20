@@ -20,9 +20,14 @@ it no longer applies a `ConfigureUpdate` from the server, alone or inside a
 ([rustdesk@9f9585c](https://github.com/rustdesk/rustdesk/commit/9f9585ce155a6558f0625eaf8fabfe8827c9a552)).
 None of the new paths send one.
 
+Release [1.5.5](https://github.com/rustdesk/rustdesk/tree/1.5.5) pins
+`4aa4ed2`, the version used here. The rendezvous schema is unchanged since
+1.5.1. The client now checks relay UUIDs and only accepts a `RequestRelay`
+for its own relay or one it recently reported. Keep the relay address from
+the peer's punch reply intact so the controller can echo it back.
+
 Every feature can be switched off; see [Switches](#switches). With all four
-switches off, `hbbs` behaves like the original open-source server, except
-that TCP frames on the main port are limited to 64 KiB.
+switches off, `hbbs` behaves like the original open-source server.
 
 ---
 
@@ -288,7 +293,7 @@ before.
 | (accept) | TCP 21116 | send `KeyExchange` v1 if the client stays silent for 500 ms or more (`SECURE_TCP`) |
 | `KeyExchange` | TCP, first frame | complete the exchange (v0 or v1); afterwards decrypt/encrypt every frame |
 | `TestNatRequest` | UDP | `TestNatResponse { port }` without `ConfigUpdate`, rate-limited (`UDP_PUNCH`) |
-| `PunchHoleRequest` | TCP | forward `udp_port`, `socket_addr_v6`, `webrtc_sdp_offer` (+`force_relay` with an offer) in `PunchHole`; v6 also in `FetchLocalAddr`; open a punch route. No `udp_port` or v6 when the controller set `force_relay`; `udp_port` and v6 only from 1.5.0 controllers |
+| `PunchHoleRequest` | TCP | forward `udp_port`, `socket_addr_v6`, `webrtc_sdp_offer` (+`force_relay` with an offer) in `PunchHole`; v6 also in `FetchLocalAddr`; open a punch route. No `udp_port` or v6 when the controller set `force_relay`; `udp_port` and v6 only from controllers running 1.5.0 or newer |
 | `PunchHoleSent` | TCP | forward `socket_addr_v6` and `webrtc_sdp_answer` if A's route got them (see below) |
 | `PunchHoleSent` | UDP | if it matches an open UDP route and comes from B's registered host: `PunchHoleResponse { socket_addr = observed UDP source, is_udp: true }` to A over TCP; otherwise ignored |
 | `LocalAddr` | TCP | forward `socket_addr_v6` if A's route got it |
@@ -357,7 +362,7 @@ to an address taken from a packet, and `UDP_PUNCH=N` removes the reply.
     logged and only drops it. Returned as an error, it would make hbbs
     rebuild its UDP socket, which a refused (spoofed) destination could then
     trigger at will. An oversized `RequestRelay` forwarded to a peer (TCP
-    frames go up to 64 KiB, a datagram only to 65,507 bytes) is dropped the
+    frames default to 64 KiB, a datagram only to 65,507 bytes) is dropped the
     same way: hbb_common keeps no failed datagram queued (since `fae47e0`),
     so later sends are not affected.
 * **UDP `PunchHoleSent`** never causes a UDP packet. It is accepted only if
@@ -421,7 +426,7 @@ be abused to make a peer send packets to a third host:
 | `socket_addr_v6` | 18 bytes (the mangled IPv6 form), otherwise dropped |
 | UDP `TestNatRequest` limiter | per IP/64: burst 60, 30/s; global: 2000/s (`UDP_TEST_NAT_LIMIT`), burst twice that, not applied to sources with an open TCP connection; table at most 65,536 entries, a full table is swept at most every 2 s |
 | IPv6 forwards | per controller IP/64 and per target /64: burst 60, 1/s each (a target in the sender's own /64 counts only per sender); tables at most 65,536 entries; a full controller table lets unknown controllers pass (they are licensed and cannot be spoofed), a full target table refuses unknown targets |
-| TCP frames on 21116 | 64 KiB per frame |
+| TCP frames on 21116 | `MAX_MESSAGE_KB` (default 64 KiB), including encryption overhead |
 | Key exchange | per-connection only |
 
 `tcp_punch` entries already live only as long as their TCP connection.
@@ -456,11 +461,11 @@ be abused to make a peer send packets to a third host:
 
 | Client | Effect |
 |---|---|
-| 1.5.0 | all four features work when the controller enables them |
+| 1.5.0 through 1.5.5 | all four features work when the controller enables them |
 | 1.4.1 – 1.4.9 | as controller: no WebRTC, and its `udp_port` and `socket_addr_v6` are not forwarded (see 1.4 and 1.5), so it connects exactly as with the original server; the exchange runs as v0. As controlled side: once it has replied with its version (a `PunchHoleSent`, `LocalAddr` or `RelayResponse` to a waiting controller, sent from its registered host over plain TCP or a claimed UDP route; never over WebSocket, whose address can come from a header), hbbs remembers it in memory and sends it no `udp_port` and no IPv6 address, so it does its TCP punch as with the original server. Only before its first reply after a server start can it get them, or always if its replies leave from another IP than its registration (multi-WAN, NAT pool without paired addresses); it then punches UDP with probes 1.5.0 does not answer (`RDP?`/`RDP!` came with 1.5.0), that round ends on the relay after ~3 s, and the controller's parallel TCP round usually wins first. WebRTC offers are ignored by it; the controller falls back. |
 | 1.4.0 | knows none of the new fields; they are not sent to it in a way it can misread. The exchange runs as v0 when it is signed in. |
 | older | not tested; the unsolicited `KeyExchange` is skipped by every client that reads responses with `get_next_nonkeyexchange_msg` |
-| all options off | as before: plain `PunchHoleRequest`, TCP punch or relay (the server's 64 KiB frame limit applies to every client) |
+| all options off | as before: plain `PunchHoleRequest`, TCP punch or relay |
 
 Behavior changes that are improvements, not regressions:
 

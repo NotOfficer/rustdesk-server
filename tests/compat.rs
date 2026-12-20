@@ -2,17 +2,15 @@
 // sequences (no new fields, as clients up to 1.5.0 send them with UDP, IPv6
 // and WebRTC off) go to the original binary and to this one, and the observed
 // replies must be the same. The tests need an hbbs built from the commit
-// before these connection types (08cd442) and are therefore ignored by a
+// before these connection types (691a45e) and are therefore ignored by a
 // plain `cargo test`:
-//   git worktree add ../hbbs-original 08cd442
+//   git worktree add ../hbbs-original 691a45e
 //   (cd ../hbbs-original && git submodule update --init --recursive \
 //     && cargo build --release)
 //   HBBS_BASELINE_BIN=../hbbs-original/target/release/hbbs \
 //     cargo test --test compat -- --ignored
 // They pin that commit's behavior, so an intended later change to the
 // old-style replies makes them fail; update or drop them then.
-// lab/run-all-tests.sh runs them against 873230e, the commit before the
-// relay UUID check; with the valid UUIDs sent here both give the same replies.
 mod common;
 
 use common::*;

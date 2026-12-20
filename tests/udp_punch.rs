@@ -697,7 +697,7 @@ async fn forged_replies_do_not_mark_a_peer_legacy() {
         .headers_mut()
         .insert("X-Real-IP", PEER_IP.to_string().parse().unwrap());
     let (mut ws, _) = tokio_tungstenite::connect_async(request).await.unwrap();
-    ws.send(tungstenite::Message::Binary(old_reply(
+    ws.send(tungstenite::Message::binary(old_reply(
         ph.socket_addr.clone(),
     )))
     .await

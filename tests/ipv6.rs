@@ -308,7 +308,7 @@ async fn websocket_controller_gets_no_v6() {
         .unwrap();
     let mut req = punch_hole_request("peer01", &hbbs.key);
     req.socket_addr_v6 = v6(A_V6);
-    ws.send(tungstenite::Message::Binary(
+    ws.send(tungstenite::Message::binary(
         msg(|m| m.set_punch_hole_request(req))
             .write_to_bytes()
             .unwrap(),
