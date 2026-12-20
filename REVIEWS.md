@@ -196,6 +196,15 @@ to `fae47e0` (client 1.5.1); the fixes came back here with `cherry-pick -x`.
 | PR-3 (CodeRabbit) | The compat transcript printed `pk` and `RequestRelay` without the signed key and `secure`, so a change there would not show. | Valid (tests) | `e17ae53`: the transcript compares the signed id and key, and `secure`. |
 | PR-4 (CodeRabbit) | The compat slow client slept a fixed time before it sent, which depended on timing. | Valid (tests) | `45d21ce`, `48448e8`: it waits for the `KeyExchange` offer where the server sends one, and past the offer delay where it does not. |
 
+### Review after the rebase onto `691a45e` (client 1.5.5)
+
+| # | Finding | Verdict | Fix |
+|---|---|---|---|
+| PR-5 (CodeRabbit) | An inherited alias such as `MAX-MESSAGE-KB=16` took precedence over the test's explicit `MAX_MESSAGE_KB=80`. | Valid, reproduced | `5fe76bb` removes inherited aliases of the test settings before applying overrides. |
+| PR-6 (CodeRabbit) | A closed connection could pass the checks for a silent server. | Valid | `001d96d` requires the outer read timeout to expire and reuses the idle connection for the plaintext request. |
+| PR-7 (CodeRabbit) | Any positive NAT port passed the compatibility comparison. | Valid | `fd9bd25` checks each reply against the requesting socket before recording the transcript. |
+| PR-8 (CodeRabbit) | Forced relay and an invalid offer masked disabled transport switches. | Valid, verified by enabling each switch separately on one side | `6493ff5` uses an eligible request with the WebRTC test offer and checks forced relay separately. |
+
 OPUS-4's workaround (`2c63b33`, own `send_udp`) is gone since `21e4580`:
 hbb_common `fae47e0` includes rustdesk/hbb_common#628, so the framed socket
 keeps no failed datagram and later sends are not blocked.
