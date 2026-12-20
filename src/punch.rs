@@ -5,7 +5,7 @@
 // always belong to a request that passed the TCP checks (licence key, peer
 // online, relay policy, version). Routes are keyed by the controller's TCP
 // address (the tcp_punch key), bounded in number, and expire.
-use hbb_common::try_into_v4;
+use hbb_common::{tokio::sync::OwnedMutexGuard, try_into_v4};
 use std::{
     collections::HashMap,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6},
@@ -46,7 +46,16 @@ const IPV6_FORWARD_BURST: f64 = 60.0;
 const IPV6_FORWARD_RATE: f64 = 1.0;
 const LIMITER_SOURCES: usize = 65_536;
 
+pub(crate) enum Reply {
+    OneShot,
+    Reserved(OwnedMutexGuard<bool>),
+    Duplicate,
+}
+
 struct WebRtc {
+    // A held lock reserves the only reply. Cancellation before enqueue
+    // releases it without marking the response as queued.
+    queued: Arc<hbb_common::tokio::sync::Mutex<bool>>,
     // DTLS fingerprint of the offer, the clients' ICE session key
     session_key: String,
     offers: u8,
@@ -60,8 +69,6 @@ struct Route {
     peer_ip: IpAddr,
     created: Instant,
     expires: Instant,
-    // a response reached the controller
-    replied: bool,
     // Some(answered) once UDP punching was granted
     udp: Option<bool>,
     // the controller's IPv6 address went to the peer
@@ -103,6 +110,7 @@ pub(crate) struct Grant {
 
 #[derive(Default)]
 struct RouteTable {
+    relay_only: bool,
     map: HashMap<SocketAddr, Route>,
     // routes per controller source (IPv4 address or IPv6 /64)
     per_source: HashMap<IpAddr, usize>,
@@ -206,6 +214,21 @@ impl PunchRoutes {
         self.table.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    pub(crate) fn relay_only(&self) -> bool {
+        self.lock().relay_only
+    }
+
+    // Serialize revocation with open_at, including requests that started
+    // before the console command. Turning it off cannot revive old grants.
+    pub(crate) fn set_relay_only(&self, enabled: bool) {
+        let mut table = self.lock();
+        table.relay_only = enabled;
+        if enabled {
+            table.map.clear();
+            table.per_source.clear();
+        }
+    }
+
     /// Opens or refreshes the route of controller connection `ctl` to `peer_id`.
     /// A connection keeps the peer and the session key it started with.
     pub(crate) fn open(
@@ -232,6 +255,9 @@ impl PunchRoutes {
         let ctl = try_into_v4(ctl);
         let mut grant = Grant::default();
         let mut map = self.lock();
+        if map.relay_only {
+            return grant;
+        }
         if map.get(&ctl).map(|r| !r.alive(now)).unwrap_or(false) {
             map.remove(&ctl);
         }
@@ -252,7 +278,6 @@ impl PunchRoutes {
                     peer_ip,
                     created: now,
                     expires: now,
-                    replied: false,
                     udp: None,
                     v6: false,
                     webrtc: None,
@@ -278,6 +303,7 @@ impl PunchRoutes {
             match r.webrtc.as_mut() {
                 None => {
                     r.webrtc = Some(WebRtc {
+                        queued: Default::default(),
                         session_key: key,
                         offers: 1,
                         to_peer: 0,
@@ -286,7 +312,7 @@ impl PunchRoutes {
                     grant.webrtc = true;
                 }
                 Some(w) if w.session_key == key => {
-                    if r.replied || w.offers < MAX_UNANSWERED_OFFERS {
+                    if w.offers < MAX_UNANSWERED_OFFERS || w.queued.try_lock().is_ok_and(|q| *q) {
                         w.offers = w.offers.saturating_add(1);
                         grant.webrtc = true;
                     }
@@ -396,12 +422,18 @@ impl PunchRoutes {
         true
     }
 
-    /// Notes that a response from the peer is going to controller connection
-    /// `ctl`; returns whether one had already gone there.
-    pub(crate) fn replied(&self, ctl: SocketAddr) -> bool {
-        match self.lock().get_mut(&try_into_v4(ctl)) {
-            Some(r) => std::mem::replace(&mut r.replied, true),
-            None => false,
+    pub(crate) fn reserve_reply(&self, ctl: SocketAddr) -> Reply {
+        let map = self.lock();
+        let Some(w) = map
+            .get(&try_into_v4(ctl))
+            .filter(|r| r.alive(Instant::now()))
+            .and_then(|r| r.webrtc.as_ref())
+        else {
+            return Reply::OneShot;
+        };
+        match w.queued.clone().try_lock_owned() {
+            Ok(queued) if !*queued => Reply::Reserved(queued),
+            _ => Reply::Duplicate,
         }
     }
 
@@ -559,35 +591,33 @@ impl RateLimiter {
             sources,
             last_sweep,
         } = &mut *guard;
-        if !sources.contains_key(&source) {
-            // A new unproven source only gets a bucket while the global budget has
-            // something left, so spoofed sources cannot fill the table.
-            if let (false, Some((burst, rate))) = (proven, self.global) {
-                if !global.has_token(now, rate, burst) {
-                    return false;
-                }
+        // Check before allocating or debiting a source bucket. A global
+        // rejection must leave the local allowance for connected retries.
+        if let (false, Some((burst, rate))) = (proven, self.global) {
+            if !global.has_token(now, rate, burst) {
+                return false;
+            }
+        }
+        if sources.len() >= LIMITER_SOURCES && !sources.contains_key(&source) {
+            // a bucket that has refilled is the same as none; sweep at most
+            // once per refill time, so a full table costs no scan per packet
+            let refill = Duration::from_secs_f64(self.burst / self.rate);
+            if last_sweep
+                .map(|t| now.saturating_duration_since(t) >= refill)
+                .unwrap_or(true)
+            {
+                *last_sweep = Some(now);
+                sources.retain(|_, b| now.saturating_duration_since(b.last) < refill);
             }
             if sources.len() >= LIMITER_SOURCES {
-                // a bucket that has refilled is the same as none; sweep at most
-                // once per refill time, so a full table costs no scan per packet
-                let refill = Duration::from_secs_f64(self.burst / self.rate);
-                if last_sweep
-                    .map(|t| now.saturating_duration_since(t) >= refill)
-                    .unwrap_or(true)
-                {
-                    *last_sweep = Some(now);
-                    sources.retain(|_, b| now.saturating_duration_since(b.last) < refill);
-                }
-                if sources.len() >= LIMITER_SOURCES {
-                    // no bucket of its own while the table is full; a proven
-                    // source is still held to the global budget then
-                    if proven {
-                        if let Some((burst, rate)) = self.global {
-                            return global.take(now, rate, burst);
-                        }
+                // no bucket of its own while the table is full; a proven
+                // source is still held to the global budget then
+                if proven {
+                    if let Some((burst, rate)) = self.global {
+                        return global.take(now, rate, burst);
                     }
-                    return self.allow_when_full;
                 }
+                return self.allow_when_full;
             }
         }
         let bucket = sources
@@ -1087,6 +1117,20 @@ mod tests {
     }
 
     #[test]
+    fn global_rejections_preserve_the_remaining_source_budget() {
+        let limiter = RateLimiter::test_nat(1);
+        let now = Instant::now();
+        let ip = "192.0.2.1".parse().unwrap();
+        assert!(limiter.allow_at(now, ip, false));
+        assert!(limiter.allow_at(now, ip, false));
+        for _ in 0..100 {
+            assert!(!limiter.allow_at(now, ip, false));
+        }
+        let remaining = (0..100).filter(|_| limiter.allow_at(now, ip, true)).count();
+        assert_eq!(remaining, TEST_NAT_BURST as usize - 2);
+    }
+
+    #[test]
     fn tcp_hosts_count_open_connections() {
         let hosts = Arc::new(TcpHosts::default());
         let ip: IpAddr = "2001:db8::1".parse().unwrap();
@@ -1269,7 +1313,17 @@ mod tests {
         assert!(routes.keeps_sink(ctl(1)));
         // once the peer has replied, re-sent requests keep the offer
         routes.open(ctl(2), "peer01", peer_ip(), want(false, false), key());
-        routes.replied(ctl(2));
+        let Reply::Reserved(pending) = routes.reserve_reply(ctl(2)) else {
+            panic!("expected a reply slot");
+        };
+        assert!(matches!(routes.reserve_reply(ctl(2)), Reply::Duplicate));
+        drop(pending);
+        let Reply::Reserved(mut queued) = routes.reserve_reply(ctl(2)) else {
+            panic!("a cancelled write must release its slot");
+        };
+        *queued = true;
+        drop(queued);
+        assert!(matches!(routes.reserve_reply(ctl(2)), Reply::Duplicate));
         for _ in 0..5 {
             assert!(
                 routes
