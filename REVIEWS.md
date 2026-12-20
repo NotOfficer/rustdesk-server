@@ -208,3 +208,14 @@ to `fae47e0` (client 1.5.1); the fixes came back here with `cherry-pick -x`.
 OPUS-4's workaround (`2c63b33`, own `send_udp`) is gone since `21e4580`:
 hbb_common `fae47e0` includes rustdesk/hbb_common#628, so the framed socket
 keeps no failed datagram and later sends are not blocked.
+
+### CodeRabbit review of `6493ff5`
+
+| # | Finding | Verdict | Fix |
+|---|---|---|---|
+| PR-9 | The compatibility client could skip an unsolicited key exchange when the switch was off. | Valid. The negative control with an unexpected offer now fails. | `24b193a` observes the socket directly over the maximum offer delay and reads the first reply without a filter. |
+| PR-10 | Switching to relay-only mode left pending direct routes usable. | Valid. Existing peer-to-peer sessions are outside hbbs control. | `0ef48ef` serializes revocation with route creation. The console no longer treats the switch value as a relay host. |
+| PR-11 | Overlapping forwarded WebSocket and native TCP addresses could share a sink entry. | Valid. | `878ccbf` reserves each address until its owner disconnects. The second connection cannot replace the sink or remove its route. |
+| PR-12 | hbbs relied on the client to encrypt TCP signaling for WebRTC. | Valid. The UDP answer is a separate client protocol path. | `9063417` requires key exchange for offers, answers and candidates on TCP. |
+| PR-13 | A rejected SDP answer or a cancelled write could consume the response slot. | Valid. The client leaves the punch loop on its first response, including a legitimate fallback without SDP. | `9063417` rejects unauthorized and oversized answers on active WebRTC routes. `bf3804e` reserves one response until enqueue and releases that reservation on earlier cancellation. Enqueue cannot prove receipt by the remote client. |
+| PR-14 | Globally rejected UDP NAT requests spent per-source tokens. | Valid for an existing bucket. | `eacd2d5` checks global availability before debiting the shared local allowance. |
