@@ -220,3 +220,12 @@ keeps no failed datagram and later sends are not blocked.
 | PR-13 | A rejected SDP answer or a cancelled write could consume the response slot. | Valid. The client leaves the punch loop on its first response, including a legitimate fallback without SDP. | `9063417` rejects unauthorized and oversized answers on active WebRTC routes. `bf3804e` reserves one response until enqueue and releases that reservation on earlier cancellation. Enqueue cannot prove receipt by the remote client. |
 | PR-14 | Globally rejected UDP NAT requests spent per-source tokens. | Valid for an existing bucket. | `eacd2d5` checks global availability before debiting the shared local allowance. |
 | PR-15 (Greptile) | A plaintext ICE keepalive closed the controller before the 30 s UDP route timeout. | Valid. The open-connection assertion reproduced the early disconnect at 20 s. | `f66ce29` uses key exchange v1, checks for EOF before and after the late reply and confirms that a fresh route works on the same connection. |
+
+### CodeRabbit review of `f66ce29`
+
+| # | Finding | Verdict | Fix |
+|---|---|---|---|
+| PR-16 | A reply approved before the peer lookup could be sent to a different connection that later acquired the same address. | Valid. The address identifies the waiting controller only at lookup time. | `0154d9e` captures the original sink and reserves its specific route before loading the peer key. The enqueue check rejects a replacement route even with identical addresses and grants. |
+| PR-17 | A version hint for an unrelated peer behind the same NAT could change which transports the server offered. | Valid, including requests with no modern route. | `a5e2fe4` records the forwarded target and requires the named peer to match it. The shared-host regression test covers a legacy request. |
+| PR-18 | A relay-only transition could leave an earlier UDP or IPv6 approval in flight during key lookup. | Valid. Removing the route alone missed pending work. | `0154d9e` checks the same live route after the sink becomes writable and serializes enqueue with revocation. Already queued frames cannot be recalled. |
+| PR-19 | UDP admission consumed the answer even if the subsequent WebRTC write was cancelled before enqueue. | Valid. | `0154d9e` uses one reservation for TCP and UDP copies, released on cancellation or a failed enqueue. A successful enqueue still excludes duplicates. |
