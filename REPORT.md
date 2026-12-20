@@ -1,5 +1,35 @@
 # Bericht: moderne Verbindungsarten für den Open-Source-RustDesk-Server
 
+## Aktualisierung vom 20.12.2026
+
+Der Image-Branch enthält den Servercode aus [PR #734](https://github.com/rustdesk/rustdesk-server/pull/734)
+auf Basis von `691a45e`. Das gemeinsame Modul `hbb_common` steht wie beim
+offiziellen Client 1.5.5 auf `4aa4ed2`. Das Verbindungsprotokoll hat seit
+1.5.1 keine neuen Nachrichten für diese vier Funktionen bekommen. Der Client
+prüft beim Wechsel auf ein Relay die Sitzungskennung und die Relay-Adresse.
+Der neue Laborfall `nat-relay` prüft diesen Wechsel mit zwei Routern.
+
+- Linux mit 64 und 32 Bit hat jeweils 132 Tests bestanden. Alle drei
+  gesonderten Kompatibilitätstests gegen `691a45e` waren erfolgreich.
+- Clippy meldet im Servercode keine neuen Warnungen. Im aktualisierten
+  Submodul sind vier Meldungen neu, insgesamt sind es dort 49 statt 68.
+- Das statische Linux-Image ließ sich mit der Dockerfile aus dem Fork bauen.
+  Alle 29 Laborfälle bestanden, davon 22 mit dem aktualisierten Server und
+  sieben zum Vergleich mit dem unveränderten Upstream-Server. Getestet wurden
+  die offiziellen Linux-Clients 1.5.5, 1.4.9 und 1.4.0 (Sciter).
+  UDP, IPv6 und WebRTC funktionierten einzeln auch hinter zwei NAT-Routern.
+  Mit allen Optionen gewann dort UDP, im selben LAN TCP. Die älteren Clients
+  konnten sich in beiden Richtungen mit 1.5.5 verbinden.
+- Der [Windows-Build mit Rust 1.93.1](https://github.com/NotOfficer/rustdesk-server/actions/runs/50617828822)
+  war erfolgreich. Mit Rust 1.100.1 scheiterten sowohl [die PR](https://github.com/NotOfficer/rustdesk-server/actions/runs/50617134591)
+  als auch [der unveränderte Upstream-Stand](https://github.com/NotOfficer/rustdesk-server/actions/runs/50617764220)
+  beim Laden der `sqlx-macros`-DLL mit Windows-Fehler 1114.
+- `lab/run-all-tests.sh` verwendet jetzt standardmäßig Client 1.5.5 und
+  vergleicht mit `691a45e`. Für die folgenden historischen Ergebnisse
+  wurden ältere Versionen verwendet.
+
+## Ursprünglicher Bericht
+
 Stand 24.10.2026. Branch `feature/modern-transports` in deinem Fork
 `NotOfficer/rustdesk-server`. Referenz ist der Client 1.5.0.
 
@@ -132,7 +162,7 @@ Du brauchst einen Ubuntu-Rechner mit Docker, sudo für Docker genügt. Im
 Repo-Verzeichnis:
 
 ```sh
-lab/run-all-tests.sh                                # alles, Client 1.5.0
+lab/run-all-tests.sh -v 1.5.0                       # ursprüngliche Client-Version
 lab/run-all-tests.sh -v 1.5.1                       # mit einer neueren Client-Version
 lab/run-all-tests.sh --skip 3                       # nur Ebene 1 und 2, ohne Labor
 lab/run-all-tests.sh --cases udp-only,webrtc-only   # nur bestimmte Labor-Fälle
